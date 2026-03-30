@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eksploracja rozkładów i wybór gry</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f6f7fb;
+      color: #222;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 28px;
+    }
+    .topbar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    button {
+      padding: 10px 14px;
+      font-size: 15px;
+      border: none;
+      border-radius: 10px;
+      background: #1f4ed8;
+      color: white;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #64748b;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .status {
+      background: white;
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.07);
+    }
+    .games {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: white;
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+    }
+    .square {
+      height: 150px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: bold;
+      color: white;
+      user-select: none;
+      margin-bottom: 14px;
+      transition: transform 0.08s ease;
+    }
+    .square:hover {
+      transform: scale(1.01);
+    }
+    .green { background: #16a34a; }
+    .blue { background: #2563eb; }
+    .minirow {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .log {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 12px;
+      min-height: 150px;
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: Consolas, monospace;
+      white-space: pre-wrap;
+    }
+    .pill {
+      display: inline-block;
+      background: #e2e8f0;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 14px;
+      margin-right: 8px;
+      margin-bottom: 8px;
+    }
+    .result {
+      font-size: 20px;
+      font-weight: bold;
+      margin-top: 10px;
+    }
+    .note {
+      font-size: 14px;
+      color: #475569;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Eksploracja dwóch gier losowych</h1>
+
+    <div class="status">
+      <div><strong>Faza:</strong> <span id="phaseLabel">1 — eksploracja</span></div>
+      <div style="margin-top:6px;"><strong>Instrukcja:</strong> <span id="instruction">Klikaj kwadraty, aby podejrzeć losowe wypłaty z obu gier. Gdy uznasz, że wiesz już dość, przejdź do fazy wyboru.</span></div>
+    </div>
+
+    <div class="topbar">
+      <button id="nextPhaseBtn">Przejdź do fazy 2: wybór gry</button>
+      <button id="resetBtn" class="secondary">Reset</button>
+    </div>
+
+    <div class="games">
+      <div class="card">
+        <div id="greenSquare" class="square green">Gra zielona</div>
+        <div class="note">Rozkład równomierny. Średnia teoretyczna = 100.</div>
+        <div class="minirow">
+          <span class="pill">Liczba próbek: <span id="greenN">0</span></span>
+          <span class="pill">Średnia z próbek: <span id="greenMean">—</span></span>
+          <span class="pill">Ostatnia próbka: <span id="greenLast">—</span></span>
+        </div>
+        <div class="minirow">
+          <button id="chooseGreenBtn" disabled>Wybierz zieloną</button>
+        </div>
+        <div id="greenLog" class="log">Brak próbek.</div>
+      </div>
+
+      <div class="card">
+        <div id="blueSquare" class="square blue">Gra niebieska</div>
+        <div class="note">Rozkład normalny. Średnia teoretyczna = 100.</div>
+        <div class="minirow">
+          <span class="pill">Liczba próbek: <span id="blueN">0</span></span>
+          <span class="pill">Średnia z próbek: <span id="blueMean">—</span></span>
+          <span class="pill">Ostatnia próbka: <span id="blueLast">—</span></span>
+        </div>
+        <div class="minirow">
+          <button id="chooseBlueBtn" disabled>Wybierz niebieską</button>
+        </div>
+        <div id="blueLog" class="log">Brak próbek.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Wynik końcowy</h3>
+      <div class="note">W fazie 2 wybierasz jedną grę. Wtedy losowany jest właściwy wynik końcowy.</div>
+      <div id="finalResult" class="result">Jeszcze nie dokonano wyboru.</div>
+    </div>
+  </div>
+
+  <script>
+    let phase = 1;
+    let finished = false;
+
+    const greenSamples = [];
+    const blueSamples = [];
+
+    const phaseLabel = document.getElementById('phaseLabel');
+    const instruction = document.getElementById('instruction');
+    const nextPhaseBtn = document.getElementById('nextPhaseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const chooseGreenBtn = document.getElementById('chooseGreenBtn');
+    const chooseBlueBtn = document.getElementById('chooseBlueBtn');
+    const finalResult = document.getElementById('finalResult');
+
+    function uniformGame() {
+      return Math.round(-100 + Math.random() * 400);
+    }
+
+    function normalGame() {
+      const z = boxMuller();
+      const value = 100 + z * 70;
+      return Math.round(value);
+    }
+
+    function boxMuller() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function mean(arr) {
+      if (!arr.length) return null;
+      return arr.reduce((a, b) => a + b, 0) / arr.length;
+    }
+
+    function addSample(game) {
+      if (phase !== 1 || finished) return;
+
+      if (game === 'green') {
+        const val = uniformGame();
+        greenSamples.push(val);
+        updatePanel('green', greenSamples, val);
+      } else {
+        const val = normalGame();
+        blueSamples.push(val);
+        updatePanel('blue', blueSamples, val);
+      }
+    }
+
+    function updatePanel(game, arr, lastVal) {
+      const prefix = game === 'green' ? 'green' : 'blue';
+      document.getElementById(prefix + 'N').textContent = arr.length;
+      document.getElementById(prefix + 'Mean').textContent = mean(arr).toFixed(1);
+      document.getElementById(prefix + 'Last').textContent = lastVal;
+
+      const log = document.getElementById(prefix + 'Log');
+      log.textContent = arr.map((v, i) => `${i + 1}. ${v}`).join('\n');
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function goToPhase2() {
+      if (phase === 2 || finished) return;
+      phase = 2;
+      phaseLabel.textContent = '2 — wybór gry';
+      instruction.textContent = 'Teraz wybierz jedną z gier. Po wyborze zostanie wylosowany końcowy wynik.';
+      nextPhaseBtn.disabled = true;
+      chooseGreenBtn.disabled = false;
+      chooseBlueBtn.disabled = false;
+    }
+
+    function chooseGame(game) {
+      if (phase !== 2 || finished) return;
+      finished = true;
+      chooseGreenBtn.disabled = true;
+      chooseBlueBtn.disabled = true;
+
+      let outcome;
+      let label;
+      if (game === 'green') {
+        outcome = uniformGame();
+        label = 'zieloną';
+      } else {
+        outcome = normalGame();
+        label = 'niebieską';
+      }
+
+      finalResult.textContent = `Wybrano grę ${label}. Końcowy wynik: ${outcome} punktów / zł.`;
+    }
+
+    function resetAll() {
+      greenSamples.length = 0;
+      blueSamples.length = 0;
+      phase = 1;
+      finished = false;
+
+      phaseLabel.textContent = '1 — eksploracja';
+      instruction.textContent = 'Klikaj kwadraty, aby podejrzeć losowe wypłaty z obu gier. Gdy uznasz, że wiesz już dość, przejdź do fazy wyboru.';
+      nextPhaseBtn.disabled = false;
+      chooseGreenBtn.disabled = true;
+      chooseBlueBtn.disabled = true;
+      finalResult.textContent = 'Jeszcze nie dokonano wyboru.';
+
+      ['green', 'blue'].forEach(prefix => {
+        document.getElementById(prefix + 'N').textContent = '0';
+        document.getElementById(prefix + 'Mean').textContent = '—';
+        document.getElementById(prefix + 'Last').textContent = '—';
+        document.getElementById(prefix + 'Log').textContent = 'Brak próbek.';
+      });
+    }
+
+    document.getElementById('greenSquare').addEventListener('click', () => addSample('green'));
+    document.getElementById('blueSquare').addEventListener('click', () => addSample('blue'));
+    nextPhaseBtn.addEventListener('click', goToPhase2);
+    chooseGreenBtn.addEventListener('click', () => chooseGame('green'));
+    chooseBlueBtn.addEventListener('click', () => chooseGame('blue'));
+    resetBtn.addEventListener('click', resetAll);
+  </script>
+</body>
+</html>
